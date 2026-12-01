@@ -17,11 +17,13 @@ python -m venv .venv
 .venv\Scripts\python main.py
 ```
 
-Se as dependências já estiverem instaladas no Python do sistema, abra **iniciar.bat** ou execute `python main.py`. No primeiro uso, a compilação dos shaders e a geração do atlas de fontes podem levar alguns instantes. A janela se adapta à área disponível do monitor; o benchmark usa a resolução exata em buffers independentes.
+No Linux, com o ambiente virtual já configurado, execute `./.venv/bin/python main.py`. Se as dependências estiverem instaladas no Python do sistema, execute `python main.py`. No primeiro uso, a compilação dos shaders e a geração do atlas de fontes podem levar alguns instantes. A janela se adapta à área disponível do monitor. O benchmark usa a resolução exata em buffers independentes.
 
 ## Controles
 
 Os botões do painel também podem ser usados com o mouse. **H** abre a ajuda dentro da aplicação.
+
+Pressione **B** ou use o botão **Comparar** para ver os modos lado a lado. As prévias mostram o mesmo quadro, renderizado na mesma resolução em ambos os modos. Os tempos médios por modo incluem a preparação na CPU e a conclusão na GPU, com ordem alternada e cache da cena compartilhado. A diferença exibida é o tempo multicamada menos o monolítico. Use **1–4** para aplicar os presets e **B** para voltar à missão. Para abrir diretamente nessa tela, execute `python main.py --comparar`. Para coletar resultados experimentais com repetições, use o benchmark.
 
 Para ver a diferença, clique em **C1** no rodapé e pressione **M**. A inspeção monolítica mostra a imagem desenhada diretamente na janela. Pressione **M** de novo para ver as texturas de cada camada antes da composição. Use **F1–F4** para ocultar grupos e **Tab** para voltar à missão. O FPS do painel inclui o desenho das prévias. Para comparar o custo de renderização, use o benchmark. [Conferência com o artigo e resultados medidos](docs/validacao.md#comparação-com-o-artigo).
 
@@ -29,6 +31,7 @@ Para ver a diferença, clique em **C1** no rodapé e pressione **M**. A inspeç�
 |---|---|
 | Arrastar o terreno / rolar | Orbitar a câmera / aproximar e afastar |
 | M / Tab | Trocar estratégia e inspecionar / alternar entre inspeção e missão |
+| B | Comparar monolítica e multicamada lado a lado |
 | Espaço | Pausar ou continuar, inclusive a animação da fumaça |
 | N | Alternar cenário normal, tráfego ou incêndio |
 | G / I | Alternar Gaussianas 3D e horizonte / mostrar instrumentos |
@@ -40,7 +43,7 @@ Para ver a diferença, clique em **C1** no rodapé e pressione **M**. A inspeç�
 | V / R | Alternar V-Sync / resolução solicitada 720p e 1080p |
 | Home | Reiniciar simulação e câmera com a mesma semente |
 | P | Salvar imagem PNG e estado JSON em `capturas/` |
-| Esc | Fechar a ajuda ou a inspeção. Na missão, sair |
+| Esc | Fechar a ajuda, a comparação ou a inspeção. Na missão, sair |
 
 A apresentação inicia com a carga sintética desligada para facilitar a exploração da missão. Cada preset experimental ativa a carga. O número exibido no painel de carga se refere a **retângulos adicionais**, separado das **6.000 Gaussianas 3D** do terreno, fogo e fumaça.
 
@@ -110,11 +113,11 @@ Os arquivos que já existiam diretamente em `resultados/` foram preservados como
 | Arquivo | Responsabilidade |
 |---|---|
 | `simulador.py` | Dados determinísticos, cenários, tempo e alertas |
-| `gaussianas.py` | Cena procedural, projeção 3D, cache, ordenação e rasterização |
-| `representacao.py` | Painéis, instrumentos, navegação e carga de retângulos |
-| `renderizador.py` | Lotes de primitivas, shaders e atlas de fontes |
-| `compositor.py` | Texturas RGBA8 e composição ordenada de FBOs |
-| `pipeline.py` | Caminho comum das duas estratégias |
+| `visual/gaussianas.py` | Cena procedural, projeção 3D, cache, ordenação e rasterização |
+| `visual/representacao.py` | Painéis, instrumentos, navegação e carga de retângulos |
+| `visual/renderizador.py` | Lotes de primitivas, shaders e atlas de fontes |
+| `visual/compositor.py` | Texturas RGBA8 e composição ordenada de FBOs |
+| `visual/pipeline.py` | Caminho comum das duas estratégias |
 | `configuracoes.py` | Matriz única compartilhada por aplicação e experimentos |
 | `main.py` | Janela, controles, telemetria e capturas |
 | `benchmark.py` | Coleta, estatística, exportação e gráficos |

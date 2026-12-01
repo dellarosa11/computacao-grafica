@@ -1,4 +1,4 @@
-"""Matriz experimental compartilhada pela aplicação e pelo benchmark."""
+"""Presets C1 a C4 usados no simulador e no benchmark."""
 
 CONFIGURACOES_EXPERIMENTAIS = (
     {"id": "C1", "nome": "C1 · 1.000 elementos · 2 camadas · 720p", "elementos": 1_000, "camadas": 2, "largura": 1280, "altura": 720},

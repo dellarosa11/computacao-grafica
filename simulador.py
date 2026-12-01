@@ -113,7 +113,7 @@ class SimuladorVoo:
         self.tempo += dt
         self._fase = self.tempo * 0.8
         fase = self._fase
-        # Difusão proporcional a sqrt(dt); não há RNG por frame pausado.
+        # A raiz de dt mantém a variância do ruído proporcional ao tempo simulado.
         ruido = math.sqrt(dt)
         self.pitch = 3.0 * math.sin(fase * 0.7) + self._rng.uniform(-0.35, 0.35) * ruido
         self.roll = 8.0 * math.sin(fase * 0.4) + self._rng.uniform(-0.5, 0.5) * ruido

@@ -5,6 +5,7 @@ import argparse
 from collections import deque
 from datetime import datetime
 import json
+import os
 from pathlib import Path
 import sys
 import time
@@ -18,9 +19,9 @@ except ModuleNotFoundError as erro:
     raise SystemExit(f'Dependência ausente: {erro.name}. Execute: python -m pip install -r requirements.txt') from erro
 
 from configuracoes import obter_configuracoes
-from pipeline import PipelineRenderizacao
-from renderizador import configurar_blending
 from simulador import SimuladorVoo
+from visual.pipeline import ComparacaoRenderizacao, PipelineRenderizacao
+from visual.renderizador import configurar_blending
 
 RAIZ = Path(__file__).resolve().parent
 
@@ -39,6 +40,7 @@ class AplicacaoAeronautica:
         self.simulacao_pausada=False
         self.ajuda=False
         self.inspecao=False
+        self.comparacao=None
         self.cenario='incendio'
         self.processo=psutil.Process()
         self.processo.cpu_percent()
@@ -51,6 +53,10 @@ class AplicacaoAeronautica:
         self.mensagem='Arraste o terreno para orbitar. Role para aproximar.'
         self.mensagem_ate=time.perf_counter()+8
         self.pipeline=self.ctx=self.window=None
+        desktops = os.environ.get('XDG_CURRENT_DESKTOP', '').lower().split(':')
+        if os.environ.get('XDG_SESSION_TYPE') == 'wayland' and 'gnome' in desktops:
+            # Evita carregar a decoração GTK que pode abortar com esquemas antigos do GNOME.
+            glfw.init_hint(glfw.WAYLAND_LIBDECOR, glfw.WAYLAND_DISABLE_LIBDECOR)
         if not glfw.init():
             raise RuntimeError('Não foi possível inicializar o GLFW.')
         try:
@@ -116,7 +122,9 @@ class AplicacaoAeronautica:
         self._avisar(f'{config_id} · {carga} retângulos · {self.num_camadas} camadas')
 
     def _acao(self,acao):
-        if acao=='modo':
+        if acao=='comparar':
+            self._alternar_comparacao()
+        elif acao=='modo':
             self.estrategia='MONOLITICA' if self.estrategia=='MULTICAMADA' else 'MULTICAMADA'
             self._mostrar_inspecao(True)
         elif acao=='inspecao':
@@ -165,11 +173,25 @@ class AplicacaoAeronautica:
             self._avisar('Captura salva em capturas/')
 
     def _mostrar_inspecao(self, ativa):
+        if self.comparacao is not None:
+            self._alternar_comparacao()
         self.inspecao=ativa
         self.arrastando=False
         self.tempos.clear()
         self.fps_exibicao=self.tempo_frame_ms=0
         self._avisar('M alterna a estratégia. Tab volta à missão.' if ativa else 'Visão da missão')
+
+    def _alternar_comparacao(self):
+        if self.comparacao is None:
+            self.comparacao=ComparacaoRenderizacao(self.pipeline)
+        else:
+            self.comparacao.release()
+            self.comparacao=None
+        self.inspecao=False
+        self.arrastando=False
+        self.botoes=[]
+        self.tempos.clear()
+        self.fps_exibicao=self.tempo_frame_ms=0
 
     def _tratar_teclado(self,window,key,scancode,action,mods):
         if action not in (glfw.PRESS,glfw.REPEAT):
@@ -177,6 +199,8 @@ class AplicacaoAeronautica:
         if key==glfw.KEY_ESCAPE and action==glfw.PRESS:
             if self.ajuda:
                 self.ajuda=False
+            elif self.comparacao is not None:
+                self._alternar_comparacao()
             elif self.inspecao:
                 self._mostrar_inspecao(False)
             else:
@@ -189,7 +213,8 @@ class AplicacaoAeronautica:
             return
         mapa={glfw.KEY_M:'modo',glfw.KEY_SPACE:'pausa',glfw.KEY_S:'estresse',glfw.KEY_C:'camadas',
               glfw.KEY_T:'alpha',glfw.KEY_G:'gaussianas',glfw.KEY_I:'instrumentos',glfw.KEY_H:'ajuda',
-              glfw.KEY_N:'cenario',glfw.KEY_HOME:'reiniciar',glfw.KEY_P:'captura',glfw.KEY_TAB:'inspecao'}
+              glfw.KEY_N:'cenario',glfw.KEY_HOME:'reiniciar',glfw.KEY_P:'captura',glfw.KEY_TAB:'inspecao',
+              glfw.KEY_B:'comparar'}
         if key in mapa:
             self._acao(mapa[key])
         elif glfw.KEY_1<=key<=glfw.KEY_4:
@@ -223,7 +248,7 @@ class AplicacaoAeronautica:
             if bx<=x<=bx+bw and by<=y<=by+bh:
                 self._acao(acao)
                 return
-        self.arrastando=(-.95<x<.18 and -.59<y<.59 and not self.inspecao)
+        self.arrastando=(-.95<x<.18 and -.59<y<.59 and not self.inspecao and self.comparacao is None)
         self.ultima_posicao=glfw.get_cursor_pos(window)
 
     def _mover_mouse(self,window,x,y):
@@ -235,7 +260,8 @@ class AplicacaoAeronautica:
 
     def _rolar_mouse(self,window,dx,dy):
         x,y=self._ndc_mouse()
-        if -.95<x<.18 and -.59<y<.59 and self.interface.cena is not None and not (self.ajuda or self.inspecao):
+        if (-.95<x<.18 and -.59<y<.59 and self.interface.cena is not None
+                and not (self.ajuda or self.inspecao or self.comparacao)):
             self.interface.cena.distancia=max(4,min(28,self.interface.cena.distancia*.90**dy))
 
     def _obter_estado_hud(self):
@@ -263,9 +289,13 @@ class AplicacaoAeronautica:
         }
 
     def desenhar_hud_telemetria(self):
+        estado = self._obter_estado_hud()
+        if self.comparacao is not None:
+            self.botoes = self.interface.desenhar_comparacao(self.comparacao, estado)
+            return
         if self.inspecao:
             self.interface.desenhar_inspecao(self.compositor,self.estrategia,self.largura,self.altura)
-        self.botoes = self.interface.desenhar_hud_telemetria(self._obter_estado_hud())
+        self.botoes = self.interface.desenhar_hud_telemetria(estado)
 
     def desenhar_ajuda(self):
         self.interface.desenhar_ajuda()
@@ -274,9 +304,7 @@ class AplicacaoAeronautica:
         caminho=Path(caminho).resolve()
         caminho.parent.mkdir(parents=True,exist_ok=True)
         self.ctx.finish()
-        # Alguns drivers rejeitam a seleção de attachment feita pelo read do
-        # framebuffer padrão. Copie para RGBA8 e leia o anexo explícito; isso
-        # também usa as dimensões atuais da janela depois de um resize GLFW.
+        # A cópia em RGBA8 evita falhas de leitura do buffer da janela em alguns drivers.
         textura=self.ctx.texture((self.largura,self.altura),4,dtype='f1')
         snapshot=None
         try:
@@ -296,6 +324,8 @@ class AplicacaoAeronautica:
                'elementos_sinteticos':self.qtd_elementos if self.exibir_estresse else 0,
                'resolucao':[self.largura,self.altura],'gpu':self.ctx.info.get('GL_RENDERER'),
                'simulacao':self.simulador.obter_dados()}
+        if self.comparacao is not None:
+            dados['comparacao'] = self.comparacao.resumo()
         caminho.with_suffix('.json').write_text(json.dumps(dados,ensure_ascii=False,indent=2),encoding='utf-8')
         print(f'Captura: {caminho}')
 
@@ -311,6 +341,7 @@ class AplicacaoAeronautica:
                     ultimo=time.perf_counter()
                     continue
                 inicio=time.perf_counter()
+                # Com limite de quadros, cada um avança 1/60 s na simulação.
                 dt=1/60 if max_frames else min(.1,inicio-ultimo)
                 ultimo=inicio
                 if not self.simulacao_pausada:
@@ -322,8 +353,17 @@ class AplicacaoAeronautica:
                     self.cpu_exibicao=self.processo.cpu_percent()
                     self.ram_exibicao_mb=self.processo.memory_info().rss/1048576
                     ultima_metrica=inicio
-                self.pipeline.renderizar(self.simulador.obter_dados(),self.estrategia,
-                    visibilidade=self.camadas_visibilidade,stress_dict=self.stress_dict)
+                dados = self.simulador.obter_dados()
+                if self.comparacao is None:
+                    self.pipeline.renderizar(dados,self.estrategia,
+                        visibilidade=self.camadas_visibilidade,stress_dict=self.stress_dict)
+                else:
+                    configuracao = (self.cenario, self.num_camadas, self.simulacao_pausada,
+                                     self.qtd_elementos if self.exibir_estresse else 0,
+                                     self.proporcao_transparencia, self.interface.exibir_gaussianas,
+                                     self.interface.exibir_instrumentos)
+                    self.comparacao.renderizar(dados, self.camadas_visibilidade, self.stress_dict, configuracao)
+                # O HUD e a ajuda são desenhados por cima da cena ou das prévias.
                 self.ctx.screen.use()
                 self.ctx.viewport=(0,0,self.largura,self.altura)
                 configurar_blending(self.ctx)
@@ -344,13 +384,17 @@ class AplicacaoAeronautica:
                     self.captura_pendente=None
                 glfw.swap_buffers(self.window)
                 fim=time.perf_counter()
-                self.tempos.append((fim-inicio)*1000)
+                if self.comparacao is None:
+                    self.tempos.append((fim-inicio)*1000)
                 if max_frames and frames>=max_frames:
                     break
         finally:
             self.encerrar()
 
     def encerrar(self):
+        if self.comparacao is not None:
+            self.comparacao.release()
+            self.comparacao=None
         if self.pipeline is not None:
             self.pipeline.release()
             self.pipeline=None
@@ -381,6 +425,7 @@ def main(argv=None):
     parser.add_argument('--cenario',choices=('normal','trafego','incendio'),default='incendio')
     parser.add_argument('--sem-estresse',action='store_true')
     parser.add_argument('--demo',action='store_true',help='Modo demonstração para banca (multicamada, cenário de incêndio e visão limpa sem estresse).')
+    parser.add_argument('--comparar',action='store_true',help='Abre a comparação lado a lado entre monolítica e multicamada.')
     args=parser.parse_args(argv)
     if args.largura<960 or args.altura<600:
         parser.error('A janela precisa ter pelo menos 960 × 600 pixels.')
@@ -404,6 +449,8 @@ def main(argv=None):
         app.estrategia=args.estrategia
         app.cenario=args.cenario
     app.simulador.definir_cenario(app.cenario)
+    if args.comparar:
+        app._acao('comparar')
     app.executar(max_frames=args.frames or (8 if args.captura else None),captura=args.captura)
 
 

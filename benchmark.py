@@ -3,6 +3,8 @@
 Cada duração inclui construção, envio e conclusão do quadro (ctx.finish).
 Não mede tempo exclusivo da GPU, apresentação na tela ou WCET. Estatística e
 exportação podem ser usadas sem bibliotecas gráficas ou contexto OpenGL.
+
+benchmark.py --warmup 60 --frames 180 --repeticoes 3
 """
 
 from __future__ import annotations
@@ -107,7 +109,7 @@ def _sequencia_dados(quantidade, seed, cenario="incendio"):
     dados = []
     for _ in range(quantidade):
         simulador.atualizar(dt=PASSO_SIMULACAO)
-        # Alertas e alvos contêm listas mutáveis: preservar snapshots independentes.
+        # Cada quadro guarda sua própria cópia dos alertas e alvos.
         dados.append(deepcopy(simulador.obter_dados()))
     return dados
 
@@ -138,7 +140,7 @@ def executar_teste_configuracao(
     """
     import glfw
     import psutil
-    from pipeline import PipelineRenderizacao
+    from visual.pipeline import PipelineRenderizacao
 
     config = validar_configuracao(config)
     _inteiro(frames_warmup, "frames_warmup", 0)
@@ -181,6 +183,7 @@ def executar_teste_configuracao(
                 inicio_parede = ultimo_tempo = time.perf_counter()
             inicio = time.perf_counter_ns()
             pipeline.renderizar(quadro, codigo, num_camadas=config["camadas"], stress_dict=stress, destino=destino)
+            # Espera a GPU terminar para medir o quadro completo.
             ctx.finish()
             fim = time.perf_counter_ns()
             if indice < frames_warmup:
@@ -517,6 +520,7 @@ def executar_benchmark_completo(
         print(f"Benchmark: {len(configuracoes)} configurações × 2 estratégias × {repeticoes} repetições.")
         print(f"Saída: {pasta}")
         for indice_config, config in enumerate(configuracoes):
+            # Os dois modos recebem a mesma sequência de estados da missão.
             dados = _sequencia_dados(frames_warmup + frames_medicao, seed, cenario)
             for repeticao in range(1, repeticoes + 1):
                 estrategias = ESTRATEGIAS if (repeticao - 1 + indice_config) % 2 == 0 else ESTRATEGIAS[::-1]
